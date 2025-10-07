@@ -23,16 +23,21 @@ class Scraper:
         self.results: List[Dict[str, str]] = []
 
     def _get_page(self, url: str) -> Optional[html.HtmlElement]:
+        cache_dir = 'output/cache'
+        cache_file = join(cache_dir, sub(r'\W', '_', url))
+
+        if exists(cache_file):
+            with open(cache_file, 'r', encoding='utf-8') as f:
+                return html.fromstring(f.read())
+
+        makedirs(cache_dir, exist_ok=True)
+
         try:
-            local_filename = sub(r'\.shtml$', '.html', url.split('://')[-1])
-            filename = join("output", "html", local_filename)
-
-            if exists(filename):
-                with open(filename, 'r', encoding='utf-8') as f:
-                    return html.fromstring(f.read())
-
             response = requests.get(url, headers={'User-Agent': 'Mozilla/5.0'})
             response.raise_for_status()
+            with open(cache_file, 'w', encoding='utf-8') as f:
+                text = sub('charset=windows-1251', 'charset=utf-8', response.text )
+                f.write(text)
             time.sleep(1)  # Be nice to servers
             return html.fromstring(response.content)
         except Exception as e:
@@ -50,7 +55,12 @@ class Scraper:
         result = {'url': url}
         for key, selector in self.content_selectors.items():
             elements = tree.xpath(selector)
-            result[key] = html.tostring(elements[0], encoding='unicode').strip() if elements else ''
+            text = ''
+
+            if elements:
+                node = elements[0]
+                text = node if isinstance(node, str) else html.tostring(node, encoding='unicode').strip()
+            result[key] = text
         return result
 
     def scrape(self):
@@ -80,6 +90,7 @@ if __name__ == "__main__":
         'link_selector': '//td[@width="468"]//a/@href',  # XPath for links
         'content_selectors': {
             'html': '//td[@width="468"]//td[1]',  # XPath for title
+            'title': '//title/text()',
         },
         'max_pages': 1000
     }
@@ -91,6 +102,7 @@ if __name__ == "__main__":
     for result in results:
         url_path = result['url']
         html_content = result['html']
+        title = sub('\n', '', result['title']).strip()
 
         local_filename = sub(r'\.shtml$', '.html', url_path.split('://')[-1])
         filename = join("output", "html", local_filename)
@@ -102,12 +114,11 @@ if __name__ == "__main__":
             f.write(content)
 
         md_filename = join("output", "md", sub(r'\.html$', '.md', local_filename))
-        print(f"Convert {md_filename}")
         makedirs(dirname(md_filename), exist_ok=True)
         with open(md_filename, 'w', encoding='utf-8') as f:
             document = markitdown.convert(filename)
             md = sub(r' {2}', '\n', document.markdown)
-            md = sub(r'   +', '\n', md)
+            md = sub(r'   +', '\n', md)
             md = sub(r'\n\*\*— (.+)\*\*', r'\n— **\1**', md)
             md = sub(r'\n\*— (.+)\*', r'\n— **\1**', md)
             md = sub(r'\n ?•', '\n -', md)
@@ -118,4 +129,8 @@ if __name__ == "__main__":
                 md = sub(r'(\n *- [^\n]+)\n(\n *- )', r'\1\2', md)
             md = sub(r'\.\.\.', '…', md)
             md = sub(r'\n\n\n+', '\n\n', md)
+            md = sub(r'(!\[[^]]*\]\()([^)]+\.(jpg|gif|png)\))', fr'\1https://{dirname(local_filename)}/\2', md)
+            md = sub(r'(\*\*\d+ ГОД\*\*)', r'\n\1', md)
+
+            md = '# ' + title + '\n\n ' + md
             f.write(md)
