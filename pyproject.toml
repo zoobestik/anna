@@ -1,0 +1,10 @@
+[project]
+name = "anna-crawler"
+description = ""
+authors = ["zoobestik <kb.chernenko@gmail.com>"]
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "markitdown >= 0.1.3",
+    "lxml >= 6.0.2"
+]
