@@ -1,0 +1,10 @@
+[book]
+title = "Публикации Анны Политковской в «Новой газете» (1998–2006)"
+authors = ["Анна Политковская"]
+language = "ru"
+rights = "2006 © «НОВАЯ ГАЗЕТА»"
+
+src = "src/markdown/politkovskaya.novayagazeta.ru/pub"
+
+[output.epub]
+cover-image = "src/cover.png"

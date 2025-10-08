@@ -23,14 +23,14 @@ class Scraper:
         self.results: List[Dict[str, str]] = []
 
     def _get_page(self, url: str) -> Optional[html.HtmlElement]:
-        cache_dir = 'output/cache'
-        cache_file = join(cache_dir, sub(r'\W', '_', url))
+        cache_dir = 'src/cache'
+        cache_file = join(cache_dir, url.split('://')[-1])
 
         if exists(cache_file):
             with open(cache_file, 'r', encoding='utf-8') as f:
                 return html.fromstring(f.read())
 
-        makedirs(cache_dir, exist_ok=True)
+        makedirs(dirname(cache_file), exist_ok=True)
 
         try:
             response = requests.get(url, headers={'User-Agent': 'Mozilla/5.0'})
@@ -38,7 +38,7 @@ class Scraper:
             with open(cache_file, 'w', encoding='utf-8') as f:
                 text = sub('charset=windows-1251', 'charset=utf-8', response.text )
                 f.write(text)
-            time.sleep(1)  # Be nice to servers
+            time.sleep(.5) # Be nice to servers
             return html.fromstring(response.content)
         except Exception as e:
             print(f"Error fetching {url}: {e}")
@@ -102,10 +102,10 @@ if __name__ == "__main__":
     for result in results:
         url_path = result['url']
         html_content = result['html']
-        title = sub('\n', '', result['title']).strip()
+        title = sub('\n', ' ', result['title']).strip()
 
         local_filename = sub(r'\.shtml$', '.html', url_path.split('://')[-1])
-        filename = join("output", "html", local_filename)
+        filename = join("src", "html", local_filename)
         makedirs(dirname(filename), exist_ok=True)
 
         print(f"Writing {filename}")
@@ -113,11 +113,12 @@ if __name__ == "__main__":
             content = html_content
             f.write(content)
 
-        md_filename = join("output", "md", sub(r'\.html$', '.md', local_filename))
+        md_filename = join("src", "markdown", sub(r'\.html$', '.md', local_filename))
         makedirs(dirname(md_filename), exist_ok=True)
         with open(md_filename, 'w', encoding='utf-8') as f:
             document = markitdown.convert(filename)
             md = sub(r' {2}', '\n', document.markdown)
+            md = sub(r'(\[[^]]*\]\((?!https?://)[^)]+)\.shtml\)', r'\1.md)', md)
             md = sub(r'   +', '\n', md)
             md = sub(r'\n\*\*— (.+)\*\*', r'\n— **\1**', md)
             md = sub(r'\n\*— (.+)\*', r'\n— **\1**', md)
@@ -128,9 +129,10 @@ if __name__ == "__main__":
                 md = sub(r'(\n *— [^\n]+)\n(\n *— )', r'\1\2', md)
                 md = sub(r'(\n *- [^\n]+)\n(\n *- )', r'\1\2', md)
             md = sub(r'\.\.\.', '…', md)
-            md = sub(r'\n\n\n+', '\n\n', md)
             md = sub(r'(!\[[^]]*\]\()([^)]+\.(jpg|gif|png)\))', fr'\1https://{dirname(local_filename)}/\2', md)
-            md = sub(r'(\*\*\d+ ГОД\*\*)', r'\n\1', md)
+            md = sub(r'\*\*(\d+ ГОД)\*\*', r'\n# \1', md)
 
             md = '# ' + title + '\n\n ' + md
+            md = sub(f'\n *\*\* *{title} *\*\* *\n', '\n', md)
+            md = sub(r'\n\n\n+', '\n\n', md)
             f.write(md)
